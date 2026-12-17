@@ -1,12 +1,13 @@
 {
 	"C_Cpp.intelliSenseEngine": "disabled",
 	"C_Cpp.default.intelliSenseMode": "linux-gcc-arm",
+	"clangd.path": "/usr/bin/clangd",
 	"clangd.arguments":
 	[
 		"-log=verbose", 
 		"-pretty", 
 		"--background-index", 
-		"--compile-commands-dir=./build/",
+		"--compile-commands-dir=./build-test/",
 		"-header-insertion=never"
 	]
 }

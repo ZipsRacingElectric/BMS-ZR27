@@ -29,6 +29,10 @@
 #include "vehicle_thread.h"
 #include "peripherals/lamp_check.h"
 
+#ifdef BMS_UNIT_TEST
+#include "tests/shell/test_shell.h"
+#endif
+
 // ChibiOS
 #include "hal.h"
 
@@ -54,6 +58,11 @@ int main (void)
 	// ChibiOS Initialization
 	halInit ();
 	chSysInit ();
+
+	#ifdef BMS_UNIT_TEST
+		testShellRun();
+		return 0;
+	#endif
 
 	// Debug Initialization
 	ioline_t ledLine = LINE_LED_HEARTBEAT;

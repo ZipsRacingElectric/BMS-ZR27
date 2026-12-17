@@ -2,38 +2,38 @@
 PROJECT = bms_zr27
 
 # Imported files
-CHIBIOS  := $(CHIBIOS_SOURCE_PATH)
+CHIBIOS := $(CHIBIOS_SOURCE_PATH)
 
 # Directories
-CONFDIR  	:= ./config
-BUILDDIR 	:= ./build
-DEPDIR   	:= ./build/dep
-BOARDDIR	:= ./build/board
-COMMONDIR	:= ./common
+CONFDIR   := ./config
+BUILDDIR  := ./build
+DEPDIR    := ./build/dep
+BOARDDIR  := ./build/board
+COMMONDIR := ./common
 
 # Includes
 ALLINC += src
 
 # Source files
-CSRC =	$(ALLCSRC)							\
-		src/main.c							\
-											\
-		src/peripherals.c					\
-		src/peripherals/precharge.c			\
-		src/peripherals/eeprom_map.c		\
-		src/peripherals/cell_balancing.c	\
-		src/peripherals/charging.c			\
-		src/peripherals/lamp_check.c		\
-											\
-		src/can_charger.c					\
-		src/can_vehicle.c					\
-		src/can/receive.c					\
-		src/can/transmit.c					\
-											\
-		src/charger_thread.c				\
-		src/vehicle_thread.c				\
-											\
-		src/watchdog.c
+CSRC =  $(ALLCSRC)                         \
+        src/main.c                        \
+                                          \
+        src/peripherals.c                 \
+        src/peripherals/precharge.c       \
+        src/peripherals/eeprom_map.c      \
+        src/peripherals/cell_balancing.c  \
+        src/peripherals/charging.c        \
+        src/peripherals/lamp_check.c      \
+                                          \
+        src/can_charger.c                 \
+        src/can_vehicle.c                 \
+        src/can/receive.c                 \
+        src/can/transmit.c                \
+                                          \
+        src/charger_thread.c              \
+        src/vehicle_thread.c              \
+                                          \
+        src/watchdog.c
 
 # Common library includes
 include common/src/debug.mk
@@ -57,7 +57,7 @@ include common/src/peripherals/spi/ltc6813.mk
 USE_OPT = -Og -Wall -Wextra -lm
 
 # C macro definitions
-UDEFS =
+UDEFS +=
 
 # ASM definitions
 UADEFS =
@@ -71,9 +71,28 @@ ULIBDIR =
 # Libraries
 ULIBS =
 
+# Unit testing
+BMS_TEST ?= 0
+
+ifeq ($(BMS_TEST), 1)
+include src/tests/tests.mk
+endif
+
 # Common toolchain includes
 include common/common.mk
 include common/make/openocd.mk
 
 # ChibiOS compilation hooks
 PRE_MAKE_ALL_RULE_HOOK: $(BOARD_FILES) $(CLANGD_FILE)
+
+# Unit testing targets
+.PHONY: tests tests-clean tests-flash
+
+tests:
+	$(MAKE) BMS_TEST=1 all 
+
+tests-clean:
+	$(MAKE) BMS_TEST=1 clean
+
+tests-flash:
+	$(MAKE) BMS_TEST=1 flash
