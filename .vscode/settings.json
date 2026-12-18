@@ -7,7 +7,7 @@
 		"-log=verbose", 
 		"-pretty", 
 		"--background-index", 
-		"--compile-commands-dir=./build-test/",
+		"--compile-commands-dir=./build-sim/",
 		"-header-insertion=never"
 	]
 }

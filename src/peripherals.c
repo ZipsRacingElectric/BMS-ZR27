@@ -213,7 +213,9 @@ bool peripheralsInit (void)
 		ltc6813AppendChain (ltcBottom, &ltcs [senseBoardIndex * 2 + 1]);
 		ltc6813AppendChain (ltcBottom, &ltcs [senseBoardIndex * 2]);
 	}
+	#ifndef BMS_SIM
 	ltc6813FinalizeChain (ltcBottom);
+	#endif
 
 	// Reconfigurable peripheral initializations.
 	peripheralsReconfigure (NULL);
@@ -234,12 +236,14 @@ bool peripheralsInit (void)
 	palEnableLineEvent (LINE_SHUTDOWN_AFTER_MSD_TSMS, PAL_EVENT_MODE_RISING_EDGE);
 	palSetLineCallback (LINE_SHUTDOWN_AFTER_MSD_TSMS, onShutdownLoopOpen, NULL);
 
+	#ifndef BMS_SIM
 	// Test the LTC sense lines
 	// TODO(Barach): This doesn't appear to wake the devices correctly.
 	ltc6813Start (ltcBottom);
 	ltc6813WakeupSleep (ltcBottom);
 	ltc6813OpenWireTest (ltcBottom);
 	ltc6813Stop (ltcBottom);
+	#endif
 
 	return true;
 }
@@ -449,14 +453,18 @@ void peripheralsCommitState (void)
 
 	// If a BMS fault is present, open the shutdown loop.
 	// - The bmsForceClosed will override this, use with extreme caution.
+	#ifndef BMS_SIM
 	palWriteLine (LINE_BMS_FAULT_OUT, bmsFault && (!bmsForceClosed));
+	#endif 
 }
 
 void peripheralsSetPrechargeComplete (bool complete)
 {
 	// TODO(Barach): Docs
 	positiveIrEnabled = complete;
+	#ifndef BMS_SIM
 	palWriteLine (LINE_POSITIVE_IR_ENABLE, complete);
+	#endif
 }
 
 void peripheralsResetOvervoltageFault ()

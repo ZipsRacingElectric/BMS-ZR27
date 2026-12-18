@@ -71,11 +71,16 @@ ULIBDIR =
 # Libraries
 ULIBS =
 
-# Unit testing
-BMS_TEST ?= 0
-
-ifeq ($(BMS_TEST), 1)
-include src/tests/tests.mk
+# Standalone bench simulator
+BMS_SIM ?= 0
+ifeq ($(BMS_SIM),1)
+PROJECT := bms_zr27_sim
+BUILDDIR := ./build-sim
+DEPDIR := $(BUILDDIR)/dep
+BOARDDIR := $(BUILDDIR)/board
+UDEFS += -DBMS_SIM -DSHELL_CMD_TEST_ENABLED=0
+include $(CHIBIOS)/os/various/shell/shell.mk
+CSRC += src/simulator/accumulator_sim.c src/simulator/sim_shell.c
 endif
 
 # Common toolchain includes
@@ -85,14 +90,13 @@ include common/make/openocd.mk
 # ChibiOS compilation hooks
 PRE_MAKE_ALL_RULE_HOOK: $(BOARD_FILES) $(CLANGD_FILE)
 
-# Unit testing targets
-.PHONY: tests tests-clean tests-flash
+# ChibiOS compilation hooks
+PRE_MAKE_ALL_RULE_HOOK: $(BOARD_FILES) $(CLANGD_FILE)
 
-tests:
-	$(MAKE) BMS_TEST=1 all 
-
-tests-clean:
-	$(MAKE) BMS_TEST=1 clean
-
-tests-flash:
-	$(MAKE) BMS_TEST=1 flash
+.PHONY: sim sim-clean sim-flash
+sim:
+	$(MAKE) BMS_SIM=1 all
+sim-clean:
+	$(MAKE) BMS_SIM=1 clean
+sim-flash:
+	$(MAKE) BMS_SIM=1 flash

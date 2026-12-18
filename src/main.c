@@ -29,8 +29,8 @@
 #include "vehicle_thread.h"
 #include "peripherals/lamp_check.h"
 
-#ifdef BMS_UNIT_TEST
-#include "tests/shell/test_shell.h"
+#ifdef BMS_SIM
+#include "simulator/accumulator_sim.h"
 #endif
 
 // ChibiOS
@@ -59,9 +59,9 @@ int main (void)
 	halInit ();
 	chSysInit ();
 
-	#ifdef BMS_UNIT_TEST
-		testShellRun();
-		return 0;
+	#ifdef BMS_SIM
+		palWriteLine (LINE_BMS_FAULT_OUT, true);
+		palWriteLine (LINE_POSITIVE_IR_ENABLE, false);
 	#endif
 
 	// Debug Initialization
@@ -83,7 +83,9 @@ int main (void)
 	watchdogStart ();
 
 	// If detect line is low, accumulator is on charger. Otherwise, accumulator is in vehicle.
+	#ifndef BMS_SIM
 	if (palReadLine (LINE_CHARGER_DETECT))
+	#endif
 	{
 		// Initialize the CAN interface.
 		if (!canVehicleInit (NORMALPRIO))
@@ -95,6 +97,9 @@ int main (void)
 		// Start the vehicle monitoring thread.
 		vehicleThreadStart (NORMALPRIO);
 	}
+	#ifdef BMS_SIM
+	simShellStart ();
+	#else
 	else
 	{
 		// Initialize the CAN interface.
@@ -107,6 +112,7 @@ int main (void)
 		// Start the charger monitoring thread.
 		chargerThreadStart (NORMALPRIO);
 	}
+	#endif
 
 
 	while (true)

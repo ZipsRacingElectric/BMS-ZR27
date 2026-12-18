@@ -14,11 +14,17 @@
 
 int8_t receiveBmsMessage (void* arg, CANRxFrame* frame)
 {
+	#ifdef BMS_STM
+	// No remote EEPROM writes, force-close on physical LTC commands on the bench.
+	(void) arg;
+	(void) frame;
+	#else 
 	// First argument is config
 	const canThreadConfig_t* config = (canThreadConfig_t*) arg;
 
 	if (frame->SID == EEPROM_COMMAND_MESSAGE_ID)
 		eepromHandleCanCommand (frame, config->driver, (eeprom_t*) &virtualEeprom);
 
+	#endif
 	return 0;
 }

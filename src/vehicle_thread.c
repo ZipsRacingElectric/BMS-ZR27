@@ -6,6 +6,9 @@
 #include "peripherals/precharge.h"
 #include "can/transmit.h"
 #include "watchdog.h"
+#ifdef BMS_SIM
+#include "simulator/accumulator_sim.h"
+#endif
 
 // Constants ------------------------------------------------------------------------------------------------------------------
 
@@ -13,7 +16,11 @@
 
 // Threads --------------------------------------------------------------------------------------------------------------------
 
+#ifdef BMS_SIM
+static THD_WORKING_AREA (vehicleThreadWa, 1536);
+#else
 static THD_WORKING_AREA (vehicleThreadWa, 512);
+#endif
 static void vehicleThread (void* arg)
 {
 	(void) arg;
@@ -33,6 +40,11 @@ static void vehicleThread (void* arg)
 
 		// Start the LTC transaction
 		chMtxLock (&peripheralMutex);
+		#ifdef BMS_SIM
+		bool active = simSample ();
+		if (active)
+			peripheralsSample (chTimeDiffX (timePrevious, timeCurrent));
+		#else
 		ltc6813Start (ltcBottom);
 		ltc6813WakeupIdle (ltcBottom);
 
@@ -51,7 +63,13 @@ static void vehicleThread (void* arg)
 
 		// Finish the LTC transaction
 		ltc6813Stop (ltcBottom);
+		#endif
 		chMtxUnlock (&peripheralMutex);
+
+		#ifdef BMS_SIM
+		if (!active)
+			goto sleepUntilNextCycle;
+		#endif
 
 		volatile uint32_t t5 = DWT->CYCCNT; t5 = t5;
 
@@ -76,6 +94,11 @@ static void vehicleThread (void* arg)
 		transmitBmsMessages (THREAD_PERIOD);
 
 		volatile uint32_t t9 = DWT->CYCCNT; t9 = t9;
+
+		#ifdef BMS_SIM
+		simPublish ();
+		sleepUntilNextCycle:
+		#endif
 
 		// Sleep until the next loop
 		chThdSleepUntilWindowed (timeCurrent, chTimeAddX (timeCurrent, THREAD_PERIOD));
