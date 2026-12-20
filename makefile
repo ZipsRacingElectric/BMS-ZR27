@@ -15,7 +15,7 @@ COMMONDIR := ./common
 ALLINC += src
 
 # Source files
-CSRC =  $(ALLCSRC)                         \
+CSRC =  $(ALLCSRC)                        \
         src/main.c                        \
                                           \
         src/peripherals.c                 \
@@ -27,11 +27,13 @@ CSRC =  $(ALLCSRC)                         \
                                           \
         src/can_charger.c                 \
         src/can_vehicle.c                 \
+        src/can_emeter.c                  \
         src/can/receive.c                 \
         src/can/transmit.c                \
                                           \
         src/charger_thread.c              \
         src/vehicle_thread.c              \
+        src/emeter_thread.c               \
                                           \
         src/watchdog.c
 
@@ -43,6 +45,7 @@ include common/src/can/amk_inverter.mk
 include common/src/can/can_thread.mk
 include common/src/can/eeprom_can.mk
 include common/src/can/tc_hk_lf_540_14.mk
+include common/src/can/energy_meter.mk
 
 include common/src/controls/rolling_average.mk
 

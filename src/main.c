@@ -28,6 +28,8 @@
 #include "watchdog.h"
 #include "vehicle_thread.h"
 #include "peripherals/lamp_check.h"
+#include "can_emeter.h"
+#include "emeter_thread.h"
 
 #ifdef BMS_SIM
 #include "simulator/accumulator_sim.h"
@@ -113,6 +115,17 @@ int main (void)
 		chargerThreadStart (NORMALPRIO);
 	}
 	#endif
+
+	// Initialize the E-Meter CAN interface.
+	if (canEmeterInit (NORMALPRIO - 1))
+	{
+    	// Start the E-Meter transmission and monitoring thread.
+    	emeterThreadStart (NORMALPRIO - 1);
+	}
+	else
+	{
+    	palSetLine (LINE_CAN2_STBY);
+	}
 
 
 	while (true)
