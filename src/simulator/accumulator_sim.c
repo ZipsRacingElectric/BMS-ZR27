@@ -10,8 +10,7 @@ static struct {
     systime_t started;
     SimStatus status;
 } request;
-static uint32_t generation, sampledGeneration;
-static float sampledTempMin;
+static uint32_t generation, sampledGeneration;  
 
 // Caller holds peripheralMutex. Do not interpret an invalid map.
 static SimDiagnostics snapshot (void)
@@ -161,7 +160,6 @@ bool simSample (void)
     }
 
     sampledGeneration = generation;
-    sampledTempMin = 150;
     for (unsigned i = 0; i < LTC_COUNT; ++i)
     {
         ltcs[i].dieTemperature = 25.0f;
@@ -173,8 +171,6 @@ bool simSample (void)
             t->temperature = request.temperatures[i * TEMPS_PER_LTC + j];
             t->undertemperatureFault = t->temperature < t->config->temperatureMin;
             t->overtemperatureFault = t->temperature > t->config->temperatureMax;
-            if (t->temperature < sampledTempMin)
-                sampledTempMin = t->temperature;
         }
     }
     return true;
@@ -190,7 +186,7 @@ void simPublish (void)
             .fault = bmsFault, .limp = limpModeState, .pack = packVoltage,
             .vMin = cellVoltageMin, .vMax = cellVoltageMax,
             .vAvg = cellVoltageAverage, .vDelta = cellDeltaMax, .vAvgDelta = cellDeltaAverage,
-            .tMin = sampledTempMin, .tMax = senseLineTempMax, .tAvg = senseLineTempAverage,
+            .tMin = senseLineTempMin, .tMax = senseLineTempMax, .tAvg = senseLineTempAverage,
             .power = powerRollingAverage, .energy = energyDelivered,
             .iso = isospiFault, .selfTest = selfTestFault, .sense = senseLineFault,
             .uv = undervoltageFault, .ov = overvoltageFault, .ut = undertemperatureFault,
@@ -201,7 +197,7 @@ void simPublish (void)
             .msd = shutdownMsdTsmsClosed, .blip = shutdownLoopBlip,
             .belowV = cellVoltageMin < physicalEepromMap->cellVoltageMin,
             .aboveV = cellVoltageMax > physicalEepromMap->cellVoltageMax,
-            .belowT = sampledTempMin < physicalEepromMap->thermistorConfig.temperatureMin,
+            .belowT = senseLineTempMin < physicalEepromMap->thermistorConfig.temperatureMin,
             .aboveT = senseLineTempMax > physicalEepromMap->thermistorConfig.temperatureMax
         };
     chMtxUnlock (&peripheralMutex);

@@ -38,6 +38,7 @@ float cellVoltageMax;
 float cellVoltageAverage;
 float cellDeltaMax;
 float cellDeltaAverage;
+float senseLineTempMin;
 float senseLineTempMax;
 float senseLineTempAverage;
 
@@ -280,8 +281,9 @@ void peripheralsSample (sysinterval_t period)
 	packVoltage = 0.0f;
 	cellVoltageMin = ltcs [0].cellVoltages [0];
 	cellVoltageMax = ltcs [0].cellVoltages [0];
-	senseLineTempAverage = 0.0f;
+	senseLineTempMin = thermistors [0][0].temperature;
 	senseLineTempMax = thermistors [0][0].temperature;
+	senseLineTempAverage = 0.0f;
 
 	for (uint16_t ltcIndex = 0; ltcIndex < LTC_COUNT; ++ltcIndex)
 	{
@@ -299,6 +301,12 @@ void peripheralsSample (sysinterval_t period)
 		{
 			float temp = thermistors [ltcIndex][tempIndex].temperature;
 			senseLineTempAverage += temp;
+
+			// Min sense line temp
+			if (temp < senseLineTempMin)
+				senseLineTempMin = temp;
+
+			// Max sense line temp
 			if (temp > senseLineTempMax)
 				senseLineTempMax = temp;
 		}

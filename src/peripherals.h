@@ -131,7 +131,8 @@ extern float cellVoltageAverage;
 extern float cellDeltaMax;
 extern float cellDeltaAverage;
 
-// The maximum and average sense line temperatures.
+// The maximum, minimum, and average sense line temperatures.
+extern float senseLineTempMin;
 extern float senseLineTempMax;
 extern float senseLineTempAverage;
 
