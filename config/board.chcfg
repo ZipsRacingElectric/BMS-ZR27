@@ -255,17 +255,17 @@
         Mode="Alternate"
         Alternate="9" />
       <pin13
-        ID="CAN2_TX"
+        ID="BMS_FAULT_OUT"
         Type="PushPull"
         Level="High"
         Speed="Minimum"
-        Resistor="Floating"
-        Mode="Alternate"
-        Alternate="9" />
+        Resistor="PullUp"
+        Mode="Output"
+        Alternate="0" />
       <pin14
-        ID="CAN2_STBY"
+        ID="IMD_INDICATOR"
         Type="PushPull"
-        Level="High"
+        Level="Low"
         Speed="Minimum"
         Resistor="Floating"
         Mode="Output"
@@ -329,20 +329,20 @@
         Mode="Input"
         Alternate="0" />
       <pin6
-        ID="BMS_FAULT_OUT"
+        ID=""
         Type="PushPull"
         Level="High"
         Speed="Minimum"
         Resistor="PullUp"
-        Mode="Output"
+        Mode="Input"
         Alternate="0" />
       <pin7
-        ID="IMD_INDICATOR"
+        ID=""
         Type="PushPull"
-        Level="Low"
+        Level="High"
         Speed="Minimum"
-        Resistor="Floating"
-        Mode="Output"
+        Resistor="PullUp"
+        Mode="Input"
         Alternate="0" />
       <pin8
         ID="SHUTDOWN_AFTER_VEHICLE"

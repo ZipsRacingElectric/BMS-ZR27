@@ -1,3 +1,5 @@
+// SD1 shell for the isolated BMS bench. Keep parsing and printing here.
+// Setters change input profiles only. Readouts operate on copies.
 #include <math.h>
 #include "ch.h"
 #include "hal.h"
@@ -15,6 +17,8 @@ static void usage (BaseSequentialStream* out)
         "Channel 0 = min, 1 = max, others within band. Latches persist.\r\n"
         "diag      Inspect EEPROM and healthy limits (read only)\r\n"
         "monitor   Show measurements, input limits and BMS flags\r\n"
+        "emeter    CAN2 startup and TX counters (0x60D, 500 kbit/s, 100 ms)\r\n"
+        "          Try temp 25 25 0. Negative temperatures suppress CAN2 TX.\r\n"
         "stop      Stop simulated telemetry\r\n"
         "help      List shell commands\r\n"
         "guide     Repeat this page\r\n");
@@ -50,6 +54,8 @@ static bool parseValue (const char* text, int* result)
     return true;
 }
 
+// Interactive mode reads SD1 directly. Escape or Ctrl-C cancels the edit.
+// EOF or a serial error also stops the current profile.
 static bool prompt (BaseSequentialStream* out, const char* label, int* result)
 {
     char line[12];
@@ -100,6 +106,28 @@ static void showValue (BaseSequentialStream* out, const char* name, float value)
         chprintf (out, "%s = invalid or out of range\r\n", name);
     else
         chprintf (out, "%s = %.4f\r\n", name, value);
+}
+
+// CAN driver acceptance does not establish that the emulator decoded a frame.
+COMMAND (showEmeter)
+{
+    (void) argc;
+    (void) argv;
+    SimEmeterStatus tx = simEmeterStatus ();
+    SimStatus s = simStatus ();
+    chprintf (out, "CAN2 0x60D | 500 kbit/s | 100 ms | %s\r\n",
+              tx.started ? "worker started" : "CAN2 init failed, standby");
+    chprintf (out, "Since boot | queued %u | send failures %u | invalid samples %u\r\n",
+              tx.queued, tx.failed, tx.invalid);
+    if (!s.active)
+        chprintf (out, "Idle. Try temp 25 25 0.\r\n");
+    else if (!s.cycles)
+        chprintf (out, "Waiting for first complete vehicle cycle.\r\n");
+    else if (s.tMin < 0.0f)
+        chprintf (out, "TX suppressed. Unsigned E-Meter fields cannot encode negative C.\r\n");
+    else
+        chprintf (out, "Profile max %.2f min %.2f avg %.2f C. Verify emulator count.\r\n",
+                  s.tMax, s.tMin, s.tAvg);
 }
 
 COMMAND (diag)
@@ -226,8 +254,14 @@ COMMAND (guide)
 }
 
 static const ShellCommand commands[] = {
-    { "voltage", setVoltage }, { "temp", setTemperature }, { "monitor", monitor }, { "stop", stop },
-    { "diag", diag }, { "guide", guide }, { NULL, NULL }
+    { "voltage", setVoltage },
+    { "temp",    setTemperature },
+    { "monitor", monitor },
+    { "emeter",  showEmeter },
+    { "stop",    stop },
+    { "diag",    diag },
+    { "guide",   guide },
+    { NULL, NULL }
 };
 static ShellConfig config = {
     .sc_channel = (BaseSequentialStream*) &SD1,
@@ -236,6 +270,8 @@ static ShellConfig config = {
 static THD_WORKING_AREA (shellWa, 3072);
 static THD_WORKING_AREA (managerWa, 1024);
 
+// Restart after logout. Waiting for exit before reusing shellWa also gives
+// us one place to invalidate the session's profile on disconnect via Ctrl-D.
 static void manageShell (void* arg)
 {
     (void) arg;

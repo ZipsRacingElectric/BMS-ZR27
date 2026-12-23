@@ -99,9 +99,7 @@ int main (void)
 		// Start the vehicle monitoring thread.
 		vehicleThreadStart (NORMALPRIO);
 	}
-	#ifdef BMS_SIM
-	simShellStart ();
-	#else
+	#ifndef BMS_SIM
 	else
 	{
 		// Initialize the CAN interface.
@@ -119,14 +117,17 @@ int main (void)
 	// Initialize the E-Meter CAN interface.
 	if (canEmeterInit (NORMALPRIO - 1))
 	{
-    	// Start the E-Meter transmission and monitoring thread.
-    	emeterThreadStart (NORMALPRIO - 1);
+		emeterThreadStart (NORMALPRIO - 1);
 	}
 	else
 	{
-    	palSetLine (LINE_CAN2_STBY);
+		palSetLine (LINE_CAN2_STBY);
 	}
 
+	#ifdef BMS_SIM
+	// The shell can now report the outcome of CAN2 startup, even on failure.
+	simShellStart ();
+	#endif
 
 	while (true)
 	{

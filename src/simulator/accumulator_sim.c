@@ -3,6 +3,13 @@
 #include <math.h>
 #include <stddef.h>
 
+#define PROFILE_LIFETIME TIME_S2I (300)
+#define NOMINAL_CELL_V 3.7f
+#define NOMINAL_TEMP_C 25.0f
+#define SIM_DIE_TEMP_C 25.0f
+
+// Profile ownership and EEPROM validation -----------------------------------
+
 // Only the monitoring thread writes the actual sensor objects. The shell
 // prepares one fixed profile at a time under peripheralMutex.
 static struct {
@@ -10,7 +17,8 @@ static struct {
     systime_t started;
     SimStatus status;
 } request;
-static uint32_t generation, sampledGeneration;  
+// A setter or stop invalidates any cycle already in progress.
+static uint32_t generation, sampledGeneration;
 
 // Caller holds peripheralMutex. Do not interpret an invalid map.
 static SimDiagnostics snapshot (void)
@@ -51,7 +59,7 @@ static const char* validate (SimDiagnostics d)
     if (!isfinite (d.minT) || !isfinite (d.maxT) ||
         d.minT < -106 || d.maxT >= 150 || d.maxT <= d.minT)
         return "Check thermistor limits. Simulator requires -106 <= min < max < 150 C.";
-    if (!isfinite (d.maxDie) || d.maxDie <= 25)
+    if (!isfinite (d.maxDie) || d.maxDie <= SIM_DIE_TEMP_C)
         return "ltcTemperatureMax must exceed the simulated 25 C die temperature.";
     if (d.minV + d.marginV + 0.001f >= d.maxV - 0.001f || d.maxV > 5.8f)
         return "Check healthy voltage window and pack CAN range.";
@@ -69,6 +77,8 @@ SimDiagnostics simDiagnostics (void)
     return d;
 }
 
+// Profile construction ------------------------------------------------------
+
 static float simClamp (float x, float lo, float hi)
 {
     return x < lo ? lo : (x > hi ? hi : x);
@@ -76,7 +86,7 @@ static float simClamp (float x, float lo, float hi)
 
 static bool expired (systime_t now)
 {
-    return chTimeDiffX (request.started, now) >= TIME_S2I (300);
+    return chTimeDiffX (request.started, now) >= PROFILE_LIFETIME;
 }
 
 // Guarantee both endpoints. A narrow band isolates a single low outlier.
@@ -115,8 +125,8 @@ const char* simSet (bool temperature, int maximum, int minimum, int band)
         systime_t now = chVTGetSystemTimeX ();
         if (!request.status.active || expired (now))
         {
-            float v = simClamp (3.7f, d.minV + d.marginV + 0.001f, d.maxV - 0.001f);
-            float t = simClamp (25.0f, d.minT + 0.1f, d.maxT - d.marginT - 0.1f);
+            float v = simClamp (NOMINAL_CELL_V, d.minV + d.marginV + 0.001f, d.maxV - 0.001f);
+            float t = simClamp (NOMINAL_TEMP_C, d.minT + 0.1f, d.maxT - d.marginT - 0.1f);
             for (unsigned i = 0; i < CELL_COUNT; ++i)
                 request.cells[i] = v;
             for (unsigned i = 0; i < TEMP_COUNT; ++i)
@@ -140,29 +150,36 @@ void simStop (void)
     chMtxUnlock (&peripheralMutex);
 }
 
+// All consumers check the same lifetime, even between vehicle cycles.
+// Caller holds peripheralMutex. Requiring a new setter prevents reactivation.
+static bool profileActive (void)
+{
+    if (request.status.active && (physicalEeprom.state != MC24LC32_STATE_READY ||
+                                  expired (chVTGetSystemTimeX ())))
+        request.status.active = false;
+    return request.status.active;
+}
+
 SimStatus simStatus (void)
 {
     chMtxLock (&peripheralMutex);
+    profileActive ();
     SimStatus status = request.status;
     chMtxUnlock (&peripheralMutex);
     return status;
 }
 
+// Vehicle thread boundary ---------------------------------------------------
+// Inject raw channels only. The BMS owns aggregation, thresholds and latches.
 bool simSample (void)
 {
-    if (!request.status.active)
+    if (!profileActive ())
         return false;
-    if (physicalEeprom.state != MC24LC32_STATE_READY ||
-        expired (chVTGetSystemTimeX ()))
-    {
-        request.status.active = false;
-        return false;
-    }
 
     sampledGeneration = generation;
     for (unsigned i = 0; i < LTC_COUNT; ++i)
     {
-        ltcs[i].dieTemperature = 25.0f;
+        ltcs[i].dieTemperature = SIM_DIE_TEMP_C;
         for (unsigned j = 0; j < CELLS_PER_LTC; ++j)
             ltcs[i].cellVoltages[j] = request.cells[i * CELLS_PER_LTC + j];
         for (unsigned j = 0; j < TEMPS_PER_LTC; ++j)
@@ -180,7 +197,7 @@ void simPublish (void)
 {
     chMtxLock (&peripheralMutex);
     // A stop or new setter can arrive while CAN is transmitting.
-    if (generation == sampledGeneration)
+    if (generation == sampledGeneration && profileActive ())
         request.status = (SimStatus) {
             .active = true, .cycles = request.status.cycles + 1,
             .fault = bmsFault, .limp = limpModeState, .pack = packVoltage,

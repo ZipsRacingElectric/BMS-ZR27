@@ -1,25 +1,56 @@
 // Header
 #include "emeter_thread.h"
 
-// Includes 
+// Includes
 #include "can_emeter.h"
 #include "peripherals.h"
+#ifdef BMS_SIM
+#include "simulator/accumulator_sim.h"
+#endif
 
 // Constants ------------------------------------------------------------------------------------------------------------------
 
 #define EMETER_PERIOD           TIME_MS2I (100)
 #define EMETER_TX_TIMEOUT       TIME_MS2I (5)
-#define EMETER_MAX_AGE          TIME_MS2I (500)
 
 // Globals --------------------------------------------------------------------------------------------------------------------
 
+#ifdef BMS_SIM
+// Allow room for a full SimStatus snapshot and the encoder call.
+static THD_WORKING_AREA (emeterThreadWa, 1024);
+#else
 static THD_WORKING_AREA (emeterThreadWa, 512);
+#endif
 
 // Functions ------------------------------------------------------------------------------------------------------------------
 
+#ifdef BMS_SIM
+// Single TX writer. Protect the shell's snapshot with the existing mutex.
+static SimEmeterStatus tx;
+
+SimEmeterStatus simEmeterStatus (void)
+{
+    chMtxLock (&peripheralMutex);
+    SimEmeterStatus copy = tx;
+    chMtxUnlock (&peripheralMutex);
+    return copy;
+}
+#endif
+
 static void emeterTransmitTemperatures (void)
 {
-    // Retrieve accumulator temperatures.
+#ifdef BMS_SIM
+    // Use the same completed cycle as monitor. A setter resets cycles until
+    // the vehicle worker publishes the replacement profile.
+    SimStatus sample = simStatus ();
+    if (!sample.active || !sample.cycles)
+        return;
+
+    float minimum = sample.tMin;
+    float maximum = sample.tMax;
+    float average = sample.tAvg;
+#else
+    // Production continues to read the live accumulator.
     chMtxLock (&peripheralMutex);
 
     float minimum = senseLineTempMin;
@@ -28,14 +59,32 @@ static void emeterTransmitTemperatures (void)
 
     chMtxUnlock (&peripheralMutex);
 
+#endif
     // Verify temperatures can be encoded as unsigned 16-bit values.
     if (!(minimum >= 0.0f && maximum <= 6553.5f &&
         average >= 0.0f && average <= 6553.5f &&
         minimum <= maximum))
+    {
+#ifdef BMS_SIM
+        chMtxLock (&peripheralMutex);
+        ++tx.invalid;
+        chMtxUnlock (&peripheralMutex);
+#endif
         return;
+    }
 
-    // Transmit temperatures to the E-Meter.
-    if (emeterSendTemperatures (&emeter, minimum, maximum, average, EMETER_TX_TIMEOUT) != MSG_OK);
+    // The shared encoder owns the CAN ID, scaling and wire order.
+    msg_t result = emeterSendTemperatures (&emeter, minimum, maximum, average, EMETER_TX_TIMEOUT);
+#ifdef BMS_SIM
+    chMtxLock (&peripheralMutex);
+    if (result == MSG_OK)
+        ++tx.queued;
+    else
+        ++tx.failed;
+    chMtxUnlock (&peripheralMutex);
+#else
+    (void) result;
+#endif
 }
 
 // Thread ---------------------------------------------------------------------------------------------------------------------
@@ -61,5 +110,9 @@ static void emeterThread (void* arg)
 
 void emeterThreadStart (tprio_t priority)
 {
+#ifdef BMS_SIM
+    // main calls this only after canEmeterInit succeeds, before shell startup.
+    tx.started = true;
+#endif
     chThdCreateStatic (emeterThreadWa, sizeof (emeterThreadWa), priority, emeterThread, NULL);
 }
